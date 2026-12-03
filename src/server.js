@@ -12,7 +12,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 // تقديم واجهة المستخدم الثابتة
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -124,7 +124,7 @@ app.delete('/api/expenses/:id', async (req, res) => {
 });
 
 // ------------------------------------------------------------------
-// 4. مسارات المبيعات وفواتير البيع (Sales Operations)
+// 4. مسارات المبيعات وفواتير البيع وسلة المهملات (Sales & Trash)
 // ------------------------------------------------------------------
 app.get('/api/sales', async (req, res) => {
   try {
@@ -135,6 +135,51 @@ app.get('/api/sales', async (req, res) => {
     res.json(invoices);
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/sales/trash', async (req, res) => {
+  try {
+    const trashed = await salesService.getDeletedSalesInvoices();
+    res.json(trashed);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/sales/trash/:id', async (req, res) => {
+  try {
+    const invoice = await salesService.getDeletedInvoiceById(req.params.id);
+    res.json(invoice);
+  } catch (error) {
+    res.status(404).json({ error: error.message });
+  }
+});
+
+app.post('/api/sales/trash/:id/restore', async (req, res) => {
+  try {
+    const result = await salesService.restoreSalesInvoice(req.params.id);
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.delete('/api/sales/trash/empty', async (req, res) => {
+  try {
+    const result = await salesService.emptySalesTrash();
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.delete('/api/sales/trash/:id', async (req, res) => {
+  try {
+    const result = await salesService.permanentDeleteSalesInvoice(req.params.id);
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 
@@ -167,7 +212,8 @@ app.put('/api/sales/:id', async (req, res) => {
 
 app.delete('/api/sales/:id', async (req, res) => {
   try {
-    const result = await salesService.deleteSalesInvoice(req.params.id);
+    const deletedBy = (req.body && req.body.deletedBy) || req.query.deletedBy || '';
+    const result = await salesService.deleteSalesInvoice(req.params.id, deletedBy);
     res.json(result);
   } catch (error) {
     res.status(400).json({ error: error.message });
